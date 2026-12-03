@@ -31,6 +31,8 @@ REACHABLE = "binary_sensor.n_i_n_a_reachable"
 MERIDIAN_FLIP = "binary_sensor.n_i_n_a_mount_meridian_flip"
 BEHIND_COVER = "binary_sensor.n_i_n_a_flat_panel_light_frames_behind_closed_cover"
 
+_SEQUENCE_FINISHED = {"Event": "SEQUENCE-FINISHED", "Time": "2026-09-05T01:52:10-05:00"}
+
 
 @pytest.mark.parametrize(
     "key",
@@ -204,6 +206,67 @@ async def test_imaging_follows_activity_and_not_node_status(
     """
     await advance(state)
     assert state_of(hass, IMAGING).state == expected
+
+
+@pytest.mark.synthetic
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [(15, "on"), (130, "off")],
+    ids=["downloading and saving", "no frame saved two minutes on"],
+)
+async def test_imaging_holds_from_the_end_of_an_exposure_until_its_save(
+    hass: HomeAssistant,
+    config_entry,
+    rig,
+    set_up_at,
+    freezer,
+    seconds: int,
+    expected: str,
+) -> None:
+    """`IsExposing` is false from the end of the exposure until the save, and
+    on a sub longer than five minutes the previous save is older than that.
+    """
+    await set_up_at(hass, config_entry, rig, "imaging_guiding")
+    rig.goto("imaging_guiding_exposure_ended")
+    await _poll_after(hass, freezer, seconds)
+    assert state_of(hass, IMAGING).state == expected
+
+
+@pytest.mark.synthetic
+async def test_sequence_finished_ends_the_exposure_hold(
+    hass: HomeAssistant, config_entry, rig, set_up_at, freezer, push
+) -> None:
+    """`imaging_guiding_exposure_ended` moves the camera to `IsExposing` false,
+    `CameraState` `Idle`.
+    """
+    await set_up_at(hass, config_entry, rig, "imaging_guiding")
+    rig.goto("imaging_guiding_exposure_ended")
+    push(_SEQUENCE_FINISHED)
+    await _poll_after(hass, freezer, 15)
+    assert state_of(hass, IMAGING).state == "off"
+
+
+@pytest.mark.synthetic
+async def test_a_sequence_finished_during_a_poll_ends_the_exposure_hold(
+    hass: HomeAssistant, config_entry, rig, set_up_at, freezer, push
+) -> None:
+    """The event lands after `/equipment/info` has read the camera exposing,
+    so that snapshot is already stale. `imaging_guiding_exposure_ended` moves
+    the camera to `IsExposing` false, `CameraState` `Idle`.
+    """
+    await set_up_at(hass, config_entry, rig, "imaging_guiding")
+    rig.on_read("/application-start", lambda: push(_SEQUENCE_FINISHED))
+    await _poll_after(hass, freezer, 11)
+    rig.goto("imaging_guiding_exposure_ended")
+    await _poll_after(hass, freezer, 11)
+    assert state_of(hass, IMAGING).state == "off"
+
+
+async def _poll_after(hass: HomeAssistant, freezer, seconds: float) -> None:
+    """Move the clock on and let the coordinator's poll run."""
+    freezer.tick(seconds)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
 
 
 @pytest.mark.parametrize(

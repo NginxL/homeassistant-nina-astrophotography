@@ -29,7 +29,9 @@ async def test_the_light_goes_down_with_the_panel(hass, loaded_entry, advance):
 
 `advance` (in `tests/ha/conftest.py`) moves the rig, refreshes the coordinator
 and lets Home Assistant settle. `FakeRig.advance()` is the other one: it walks
-an ordered `SEQUENCES` entry step by step.
+an ordered `SEQUENCES` entry step by step. `rig.on_read(path, react)` runs
+`react` as a poll reaches `path`, which is how a test lands a pushed event
+between one poll's reads.
 
 ## Derived, not captured
 
