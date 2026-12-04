@@ -86,6 +86,7 @@ from .const import (
 from .coordinator import NinaConfigEntry, NinaCoordinator, NinaData, NinaRuntimeData
 from .device import (
     async_sync_devices,
+    guider_stop_ignored,
     kind_of,
     raise_closing_while_running,
     raise_if_level_lights_open_panel,
@@ -682,13 +683,32 @@ def _register_services(hass: HomeAssistant) -> None:
         (SERVICE_MOUNT_PARK, NinaClientV2.park_mount),
         (SERVICE_MOUNT_UNPARK, NinaClientV2.unpark_mount),
         (SERVICE_FOCUSER_AUTO_FOCUS, NinaClientV2.auto_focus),
-        (SERVICE_GUIDER_STOP, NinaClientV2.stop_guiding),
         (SERVICE_DOME_CLOSE, NinaClientV2.close_dome),
         (SERVICE_DOME_PARK, NinaClientV2.park_dome),
         (SERVICE_SEQUENCE_START, NinaClientV2.start_sequence),
         (SERVICE_SEQUENCE_STOP, NinaClientV2.stop_sequence),
     ):
         register_command(service, command)
+
+    async def handle_guider_stop(call: ServiceCall) -> None:
+        """Send the stop, warning when N.I.N.A. is expected to drop it.
+
+        The switch refuses that stop, but raising here would end the calling
+        automation, and a shutdown parks the mount and closes the roof after
+        stopping the guider. Sending it anyway costs nothing, and covers a
+        guider that started guiding since the last poll.
+        """
+        coordinator = await _coordinator_for(hass, call)
+        if (ignored := guider_stop_ignored(coordinator.data)) is not None:
+            _LOGGER.warning(
+                "Guider stop sent, but N.I.N.A. %s does not pass it on to PHD2 "
+                "while PHD2 is %s. Press Stop in PHD2",
+                ignored["version"],
+                ignored["state"],
+            )
+        await coordinator.client.stop_guiding()
+
+    register(SERVICE_GUIDER_STOP, handle_guider_stop)
 
     async def handle_dome_open(call: ServiceCall) -> None:
         coordinator = await _coordinator_for(hass, call)
