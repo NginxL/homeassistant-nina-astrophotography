@@ -554,3 +554,20 @@ def test_only_a_light_begun_after_guiding_stopped_is_unguided(
 )
 def test_the_guiding_heading_names_the_guider_status(status: str, shown: str) -> None:
     assert _run([["guiderStatus", status]]) == [shown]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "shown"),
+    [
+        (42.4, "42 s"),
+        (119.4, "1 m 59 s"),
+        (119.6, "2 m 00 s"),
+        (179.7, "3 m 00 s"),
+        (242.2, "4 m 02 s"),
+        (None, "—"),
+    ],
+)
+def test_an_autofocus_duration_rounds_before_splitting_minutes_and_seconds(
+    seconds: float | None, shown: str
+) -> None:
+    assert _run([["duration", seconds]]) == [shown]
