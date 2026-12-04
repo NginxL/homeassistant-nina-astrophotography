@@ -47,7 +47,9 @@ N.I.N.A. stops answering for good — every entity but `reachable`
 from a driver that is merely down. A display unit picked for one entity is `Rig.displayedIn`,
 and a scenario using it must draw what the same reading in its own unit does.
 Device ids are pseudonyms — Home Assistant mints fresh ones per run — and the
-image entities' access tokens read `<per run>`.
+image entities' access tokens read `<per run>`. `hass.config` is the test
+instance's own latitude and time zone, `US/Pacific`, so a card prints a clock
+time in Pacific time whatever offset the rig stamped it with.
 
 ## Did this change alter what the card draws?
 
@@ -104,7 +106,7 @@ Write `scenarios/<card name>.mjs` exporting `scenarios`, keyed by name:
   after: (dump) => [rig(dump, "nina_unreachable").build()],  // optional
   folded: ["card"],  // optional, sections folded as a viewer would
   images: "hold",  // optional: images load only when `act` says
-  act: ({ load, log }) => ({ "pressed": (card) => … }),  // optional
+  act: ({ load, log, dump, hand, frame }) => ({ "pressed": (card) => … }),  // optional
   storage: { "<key>": "1" },  // optional: what the browser holds, or "refused"
 }
 ```
@@ -140,7 +142,9 @@ flight until a step calls `load()`, so a scenario can act while one is
 loading. `log` lets a step record what is on
 screen at that point, which the final markup cannot show, and `hand(hass)`
 gives the card a later state built from `dump`, as `after` does, between two
-steps. `render.html` runs no steps.
+steps. Neither a step nor `hand` fires the animation frame a render queues;
+`frame()` does, so a step that changes what a canvas shows is followed by one.
+`render.html` runs no steps.
 
 Node has no `localStorage`, so a card's stored choices are neither read nor
 written unless the scenario has `storage`: the keys the browser holds before
@@ -149,8 +153,9 @@ the card loads. Each write is then logged as `stored <key>=<value>` or
 call throws.
 
 A card paints its canvas on an animation frame, which node never fires, so
-`ops.mjs` runs the ones the render queued. `draw` replaces that for a card the
-queued frames do not cover, which today is only the sky map: it paints from a
-loop started in `connectedCallback`, and nothing here attaches the element. A
-hook also *suppresses* the queued frames, so a card that stops queueing one
-still draws under its hook and the diff says nothing — prefer no hook.
+`ops.mjs` runs the ones the *first* render queued. `draw` replaces that for a
+card the queued frames do not cover, which today is only the sky map: it paints
+from a loop started in `connectedCallback`, and nothing here attaches the
+element. A hook also *suppresses* the queued frames, so a card that stops
+queueing one still draws under its hook and the diff says nothing — prefer no
+hook.

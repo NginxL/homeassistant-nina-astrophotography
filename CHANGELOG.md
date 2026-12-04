@@ -8,6 +8,18 @@ All notable changes to the N.I.N.A. Astrophotography Home Assistant integration 
 
 ### Added
 
+- **Pressing a filter's chip on the frame statistics card shows that filter's
+  statistics.** Its newest light fills the last HFR, stars and exposure boxes,
+  the HFR trend and every graph's scale follow that light's run, and the
+  session box reads the filter's average and best HFR, light count and hours.
+  The exposure box names the light's target, and the time it was taken when
+  it is not the newest light; a filter with no light among the recent lights
+  shows its session totals and dashes. Pressing the chip again goes back to
+  the newest light. The pick is not remembered, so a reload shows the newest
+  light (#361).
+- **Each row of `by_filter` and `by_target` on
+  `sensor.<instance>_session_avg_hfr` carries `hfr_best`**, the lowest HFR
+  among that group's lights (#361).
 - **A Flat Panel Lit With Cover Open blueprint** (#360) notifies when the flat panel
   reads lit with its cover open or part-way for 20 seconds, which you can
   change, shining into the observatory. Home Assistant already refuses to

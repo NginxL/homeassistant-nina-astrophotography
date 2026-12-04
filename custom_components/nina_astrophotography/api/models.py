@@ -332,13 +332,15 @@ class NinaEvent:
 
 @dataclass(frozen=True, slots=True)
 class TargetBreakdown:
-    """Light-frame totals for one target, or one filter."""
+    """Light-frame figures for one target, or one filter."""
 
     name: str
     count: int
     integration_seconds: float
     hfr_mean: float | None
     """None when no light in this group reported an HFR."""
+    hfr_best: float | None
+    """The lowest HFR among the group's lights; None when none reported one."""
 
 
 AutoFocusFailure = Literal["hung", "rejected", "out_of_range"]

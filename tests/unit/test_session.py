@@ -321,9 +321,33 @@ def test_an_unclassified_frame_is_counted_but_never_aggregated(field, expected) 
     assert getattr(fold([unclassified], [], generation="g1"), field) == expected
 
 
-def test_a_breakdown_row_with_no_measured_hfr_reports_none() -> None:
-    (row,) = fold([_light(hfr=None)], [], generation="g1").by_target
-    assert row.hfr_mean is None
+@pytest.mark.parametrize("field", ["hfr_mean", "hfr_best"])
+@pytest.mark.parametrize(
+    ("hfrs", "expected"),
+    [((None,), None), ((None, 1.6), 1.6)],
+    ids=["none_measured", "one_of_two_measured"],
+)
+def test_a_breakdown_row_reads_only_the_lights_that_measured_an_hfr(
+    field, hfrs, expected
+) -> None:
+    lights = [
+        _light(
+            hfr=hfr,
+            filename=f"frame_{i:04}.fits",
+            date=_START + timedelta(minutes=5 * i),
+        )
+        for i, hfr in enumerate(hfrs)
+    ]
+    (row,) = fold(lights, [], generation="g1").by_filter
+    assert getattr(row, field) == expected
+
+
+def test_a_filter_s_best_hfr_is_its_tightest_light(night) -> None:
+    """R's best sits well under its mean, so a row reporting its mean would fail."""
+    (r,) = [
+        row for row in fold(night, [], generation="g1").by_filter if row.name == "R"
+    ]
+    assert r.hfr_best == pytest.approx(1.46936, abs=1e-5)
 
 
 @pytest.mark.parametrize("field", ["by_target", "by_filter"])
