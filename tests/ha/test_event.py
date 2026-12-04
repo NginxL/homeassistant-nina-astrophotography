@@ -7,7 +7,9 @@ is listening.
 """
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from helpers import load_fixture, state_of
 
@@ -87,3 +89,28 @@ async def test_a_hung_autofocus_fires_once_and_not_on_every_publish(
     push(load_fixture("live_image_save_push.json"))
     await hass.async_block_till_done()
     assert state_of(hass, ERROR).state == fired_at
+
+
+@pytest.mark.synthetic
+async def test_a_rejected_autofocus_is_not_a_timeout(
+    hass: HomeAssistant,
+    inside_the_guiding_session,
+    config_entry,
+    rig,
+    set_up_at,
+    freezer,
+    push,
+    socket_state,
+) -> None:
+    """The run goes quiet after its report with no FINISHED; the report is
+    what makes it rejected rather than hung.
+    """
+    await set_up_at(hass, config_entry, rig, "imaging_guiding")
+    socket_state(config_entry, connected=True)
+    push({"Event": "AUTOFOCUS-STARTING", "Time": "2026-09-05T01:57:00-05:00"})
+    rig.goto("autofocus_reported_at_0159")
+    for seconds in (11, 20 * 60):
+        freezer.tick(seconds)
+        async_fire_time_changed(hass, dt_util.utcnow())
+        await hass.async_block_till_done()
+    assert state_of(hass, ERROR).state == "unknown"

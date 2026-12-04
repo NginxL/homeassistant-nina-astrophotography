@@ -24,7 +24,6 @@ All notable changes to the N.I.N.A. Astrophotography Home Assistant integration 
   the frame's save, so the observatory card's banner flickered to
   `Running, not imaging` and an automation on `imaging` turning off saw one
   false edge per sub (#315).
-
 - **The stall alert's quiet clock starts when a wait ends**, as it does when
   the sun sets or conditions turn safe. The first sub after a long Target
   Scheduler or Wait for Time wait can still be exposing when the 15-minute
@@ -33,7 +32,24 @@ All notable changes to the N.I.N.A. Astrophotography Home Assistant integration 
   followed a minute later by `imaging resumed`. A rig that stalls after a wait
   is reported once the quiet thresholds have passed since the wait's end
   (#317).
-
+- **`autofocus_failed` judges a run by whether N.I.N.A. accepted it**, which
+  only the `AUTOFOCUS-FINISHED` event says (#221). A run that wrote a report
+  but never got that event reads `rejected`, including one rejected on a
+  check its report doesn't carry: a Hocus Focus fit judged on χ², too few
+  stars, or a final HFR worse than where it started. An accepted run stays
+  `off` whatever its R², and the autofocus card marks its fit accepted. A
+  rejected run stays `rejected` rather than turning `hung`, and
+  `autofocus_timeout` fires only for a run that wrote no report.
+- **A run is over once its focus points stop**: five minutes after the last,
+  or three of the run's own longest gaps between them where its exposures are
+  long. A slow run, or one N.I.N.A. retries, is still running past ten
+  minutes, and a failed attempt that is then retried is not reported.
+  `AutoFocusTimeoutSeconds` is not read: N.I.N.A. never applies it, and its
+  own autofocus has no run timeout.
+- **While the event connection is down, and after N.I.N.A. restarts,** the
+  report's R² and focus range judge a run reported in that time alone. A
+  verdict reached before the connection dropped stands, and a failed replay
+  of the missed events is retried once a minute rather than on every poll.
 - **`switch.guider` reads off once a stop N.I.N.A. did not make has held**
   (#314). A stop that interrupts a guide exposure leaves N.I.N.A. reporting
   `LostLock` until PHD2 next loops or guides, and only a stop N.I.N.A. makes
@@ -46,7 +62,6 @@ All notable changes to the N.I.N.A. Astrophotography Home Assistant integration 
   to cloud for longer reads off too, so the card names a `LostLock` the switch
   reads off "Guide star lost, or guiding stopped", and a tap on the switch
   under cloud that has not cleared leaves PHD2 looping with no star.
-
 - **The observatory card keeps timing guiding stopped when the guider switch
   turns off partway through.** Only the switch turning on, a restart, starts
   the not-guiding stretch again.

@@ -6,13 +6,14 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from nina_astrophotography.api.models import (
+    AutoFocusReport,
     AutoFocusState,
     FlipReading,
     Frame,
     MeridianFlip,
     NinaEvent,
 )
-from nina_astrophotography.api.v2.mapper import map_event, map_frame
+from nina_astrophotography.api.v2.mapper import map_event, map_frame, map_last_autofocus
 from nina_astrophotography.session import (
     CoverMove,
     fold,
@@ -157,34 +158,48 @@ def _autofocus_start(*after: tuple[str, int, dict]) -> list[NinaEvent]:
     ]
 
 
+def _points(first: int, last: int, every: int = 20) -> list[tuple[str, int, dict]]:
+    """An `AUTOFOCUS-POINT-ADDED` every `every` seconds, `first` to `last`."""
+    return [("AUTOFOCUS-POINT-ADDED", t, {}) for t in range(first, last + 1, every)]
+
+
+def _saved_before_the_start(seconds: int) -> NinaEvent:
+    """The exposure before the run, saved `seconds` after the run started."""
+    return NinaEvent(
+        "IMAGE-SAVE",
+        _START + timedelta(seconds=seconds),
+        {},
+        "g1",
+        frame=_light(date=_START - timedelta(minutes=5)),
+    )
+
+
 @pytest.mark.synthetic
 @pytest.mark.parametrize(
-    ("events", "timeout", "elapsed", "running", "failed"),
+    ("events", "elapsed", "running", "failure"),
     [
-        # A start nothing answers within the PROFILE's timeout has hung. It is
-        # `FocuserSettings.AutoFocusTimeoutSeconds`, 600 on the captured rig, so
-        # a 300 s constant would call a seven-minute run failed. The corpus has
-        # no hung night (its one unanswered start was aborted), so it is built.
-        (_autofocus_start(), 300, 301, True, True),
-        (_autofocus_start(), 600, 301, True, False),
-        (_autofocus_start(), 600, 601, True, True),
+        # A run is alive while its points keep coming. It hangs once it has
+        # been quiet five minutes, or three of its own longest gaps, which
+        # covers long focus exposures. The corpus has no hung night (its one
+        # unanswered start was aborted), so it is built.
+        (_autofocus_start(), 299, True, None),
+        (_autofocus_start(), 301, False, "hung"),
+        (_autofocus_start(*_points(40, 200)), 499, True, None),
+        (_autofocus_start(*_points(40, 200)), 501, False, "hung"),
+        (_autofocus_start(*_points(150, 900, every=150)), 1300, True, None),
+        (_autofocus_start(*_points(150, 900, every=150)), 1351, False, "hung"),
         # Only IsSafe false interrupts; SAFETY-CHANGED fires for both.
-        (
-            _autofocus_start(("SAFETY-CHANGED", 37, {"IsSafe": True})),
-            300,
-            60,
-            True,
-            False,
-        ),
-        # An exposure saved only after the timeout shows the sequence carried
-        # on past a hung autofocus: it clears the run without excusing it.
-        (_autofocus_start(("IMAGE-SAVE", 400, {})), 300, 500, False, True),
-        (_autofocus_start(("AUTOFOCUS-FINISHED", 200, {})), 300, 201, False, False),
+        (_autofocus_start(("SAFETY-CHANGED", 37, {"IsSafe": True})), 60, True, None),
+        # An exposure saved only after the run went quiet shows the sequence
+        # carried on past a hung autofocus: it clears the run without
+        # excusing it.
+        (_autofocus_start(("IMAGE-SAVE", 400, {})), 500, False, "hung"),
+        (_autofocus_start(("AUTOFOCUS-FINISHED", 200, {})), 201, False, None),
         # Unsafe conditions, the sequence ending, a park, a disconnect or the
         # sequencer moving on to the next exposure all cancel a running
         # autofocus; none of them is the focuser failing to find focus.
         *(
-            (_autofocus_start((name, 37, data)), 300, 600, False, False)
+            (_autofocus_start((name, 37, data)), 600, False, None)
             for name, data in [
                 ("SAFETY-CHANGED", {"IsSafe": False}),
                 ("SEQUENCE-FINISHED", {}),
@@ -193,34 +208,41 @@ def _autofocus_start(*after: tuple[str, int, dict]) -> list[NinaEvent]:
                 ("IMAGE-SAVE", {}),
             ]
         ),
+        # The run carried on past it.
+        (
+            _autofocus_start(("CAMERA-DISCONNECTED", 20, {}), *_points(40, 100)),
+            120,
+            True,
+            None,
+        ),
+        ([*_autofocus_start(), _saved_before_the_start(10)], 20, True, None),
     ],
     ids=[
-        "past the 300 s timeout",
-        "inside the 600 s timeout",
-        "past the 600 s timeout",
+        "quiet under five minutes",
+        "quiet past five minutes",
+        "quiet under five minutes since its last point",
+        "quiet past five minutes since its last point",
+        "slow points, past ten minutes",
+        "slow points, quiet past three gaps",
         "a safe reading",
-        "saved after the timeout",
+        "saved after it went quiet",
         "finished",
         "unsafe",
         "sequence finished",
         "mount parked",
         "camera disconnected",
         "next exposure saved",
+        "interrupted, then a point",
+        "the previous exposure saved",
     ],
 )
 def test_an_autofocus_start_is_running_hung_or_aborted_by_what_follows_it(
-    events, timeout, elapsed, running, failed
+    events, elapsed, running, failure
 ) -> None:
-    stats = fold(
-        [],
-        events,
-        generation="g1",
-        autofocus_timeout_seconds=timeout,
-        now=_START + timedelta(seconds=elapsed),
-    )
-    assert (stats.autofocus.running_since is not None, stats.autofocus.failed) == (
+    stats = fold([], events, generation="g1", now=_START + timedelta(seconds=elapsed))
+    assert (stats.autofocus.running_since is not None, stats.autofocus.failure) == (
         running,
-        failed,
+        failure,
     )
 
 
@@ -324,15 +346,218 @@ def test_the_hfr_extremes_are_the_best_and_worst_light(night) -> None:
     )
 
 
+def _report(seconds: int, **overrides) -> AutoFocusReport:
+    """The captured report, written `seconds` after `_START`, by N.I.N.A.'s
+    own autofocus unless `per_attempt` says otherwise.
+    """
+    captured = map_last_autofocus(load_fixture("imaging_guiding_last_af.json"))
+    assert captured is not None
+    return replace(
+        captured,
+        timestamp=_START + timedelta(seconds=seconds),
+        **{"per_attempt": True, **overrides},
+    )
+
+
+_HOCUS_FOCUS = {"per_attempt": False}
+
+
+@pytest.mark.synthetic
+@pytest.mark.parametrize(
+    ("events", "report", "elapsed", "gap", "running", "failure"),
+    [
+        # FINISHED is the autofocuser accepting the run, which may have judged
+        # it on χ² or refitted it after the check: its R² decides nothing.
+        (
+            _autofocus_start(("AUTOFOCUS-FINISHED", 240, {})),
+            _report(240, r_squared=0.4),
+            241,
+            None,
+            False,
+            None,
+        ),
+        # Hocus Focus writes its report just before it announces the run.
+        (_autofocus_start(), _report(240, **_HOCUS_FOCUS), 270, None, True, None),
+        (
+            _autofocus_start(),
+            _report(240, **_HOCUS_FOCUS),
+            301,
+            None,
+            False,
+            "rejected",
+        ),
+        # Rejected on what the report does not carry: a χ² fit, or a final
+        # HFR worse than the start.
+        (
+            _autofocus_start(),
+            _report(240, r_squared=0.99, **_HOCUS_FOCUS),
+            301,
+            None,
+            False,
+            "rejected",
+        ),
+        (
+            _autofocus_start(),
+            _report(240, outside_sweep=True, **_HOCUS_FOCUS),
+            301,
+            None,
+            False,
+            "out_of_range",
+        ),
+        # N.I.N.A.'s own autofocus writes a report per attempt, so one with no
+        # FINISHED may be a failed attempt about to be retried. The run's end
+        # settles it: the next exposure, the next start, or the run going
+        # quiet.
+        (_autofocus_start(*_points(20, 220)), _report(240), 400, None, True, None),
+        (
+            _autofocus_start(*_points(20, 220), ("IMAGE-SAVE", 400, {})),
+            _report(240),
+            401,
+            None,
+            False,
+            "rejected",
+        ),
+        (
+            _autofocus_start(*_points(20, 220), ("AUTOFOCUS-STARTING", 300, {})),
+            _report(240),
+            310,
+            None,
+            True,
+            "rejected",
+        ),
+        (
+            _autofocus_start(*_points(20, 220)),
+            _report(240),
+            541,
+            None,
+            False,
+            "rejected",
+        ),
+        (
+            _autofocus_start(*_points(20, 220), *_points(260, 700)),
+            _report(240),
+            800,
+            None,
+            True,
+            None,
+        ),
+        (
+            _autofocus_start(("AUTOFOCUS-FINISHED", 480, {})),
+            _report(480),
+            481,
+            None,
+            False,
+            None,
+        ),
+        # With events missing from before the report, its FINISHED may have
+        # been among them, so only the report itself judges the run.
+        (
+            _autofocus_start(),
+            _report(240, r_squared=0.4, **_HOCUS_FOCUS),
+            400,
+            120,
+            False,
+            "rejected",
+        ),
+        (
+            _autofocus_start(),
+            _report(240, **_HOCUS_FOCUS),
+            400,
+            120,
+            False,
+            None,
+        ),
+        (_autofocus_start(), None, 601, 200, False, None),
+        # Events missing later than the deciding moment change nothing: a
+        # FINISHED already seen stands, and so does a hang already past its
+        # timeout.
+        (
+            _autofocus_start(("AUTOFOCUS-FINISHED", 240, {})),
+            _report(240, r_squared=0.4),
+            400,
+            300,
+            False,
+            None,
+        ),
+        (_autofocus_start(), None, 800, 700, False, "hung"),
+        # An interruption before the report, which the run survived, does not
+        # end an attempt that may be retried.
+        (
+            _autofocus_start(("CAMERA-DISCONNECTED", 100, {})),
+            _report(240),
+            300,
+            None,
+            True,
+            None,
+        ),
+        # A report no start explains, as after N.I.N.A. restarted.
+        ([], _report(240, r_squared=0.4), 400, None, False, "rejected"),
+        # The verdict is the last run judged, so it holds while the next runs;
+        # a newer run that hangs outranks it.
+        (
+            _autofocus_start(("AUTOFOCUS-STARTING", 400, {})),
+            _report(240, **_HOCUS_FOCUS),
+            450,
+            None,
+            True,
+            "rejected",
+        ),
+        (
+            _autofocus_start(("AUTOFOCUS-STARTING", 400, {})),
+            _report(240, **_HOCUS_FOCUS),
+            1001,
+            None,
+            False,
+            "hung",
+        ),
+    ],
+    ids=[
+        "accepted with a low R²",
+        "inside the grace",
+        "past the grace",
+        "rejected on what the report cannot show",
+        "rejected outside the sweep",
+        "attempt awaiting a retry",
+        "attempt then the next exposure",
+        "attempt then the next start",
+        "attempt then quiet",
+        "attempt then a retry past ten minutes",
+        "retry accepted",
+        "events missing, fit failed",
+        "events missing, fit passed",
+        "events missing, no report",
+        "finished before the gap",
+        "hung before the gap",
+        "interrupted before the report",
+        "no start",
+        "next run in progress",
+        "next run hung",
+    ],
+)
+def test_a_report_with_no_finished_is_a_rejected_run(
+    events, report, elapsed, gap, running, failure
+) -> None:
+    stats = fold(
+        [],
+        events,
+        generation="g1",
+        autofocus_report=report,
+        r_squared_threshold=0.7,
+        events_missing_since=None if gap is None else _START + timedelta(seconds=gap),
+        now=_START + timedelta(seconds=elapsed),
+    )
+    assert (stats.autofocus.running_since is not None, stats.autofocus.failure) == (
+        running,
+        failure,
+    )
+
+
 def test_frames_before_the_noon_rollover_are_outside_the_session(night) -> None:
     """A session runs noon to noon, so last night's frames are last night's."""
     assert fold(night, [], generation="g1", now=_AFTER_THE_ROLLOVER).image_count == 0
 
 
 def test_the_last_autofocus_to_finish_is_reported(night_events) -> None:
-    """A FINISHED is the report, not a verdict; whether it found focus is a
-    question for /last-af.
-    """
     stats = fold([], night_events, generation="g1")
     assert stats.autofocus.last_finished_at == datetime.fromisoformat(
         "2026-09-04T03:21:11.414439-05:00"
@@ -350,7 +575,7 @@ def test_the_nights_unanswered_start_was_an_abort_not_a_failure(night_events) ->
         generation="g1",
         now=datetime.fromisoformat("2026-09-04T07:30:00-05:00"),
     )
-    assert (stats.autofocus.running_since, stats.autofocus.failed) == (None, False)
+    assert (stats.autofocus.running_since, stats.autofocus.failure) == (None, None)
 
 
 def test_events_from_a_previous_session_do_not_report_an_autofocus(
@@ -358,7 +583,7 @@ def test_events_from_a_previous_session_do_not_report_an_autofocus(
 ) -> None:
     tomorrow = max(e.time for e in night_events) + timedelta(days=1)
     stats = fold([], night_events, generation="g1", now=tomorrow)
-    assert stats.autofocus == AutoFocusState(None, None, False)
+    assert stats.autofocus == AutoFocusState(None, None, None)
 
 
 def test_the_recent_frames_ignore_the_session_window(night) -> None:
