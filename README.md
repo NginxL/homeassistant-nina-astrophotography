@@ -166,7 +166,7 @@ confirmation first. Guide RMS is graded against your imaging scale;
 [the reference](docs/reference.md#observatory-card) explains the limits.
 
 <p>
-<img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/observatory.png" alt="Observatory card while imaging" width="380">
+<img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/observatory.png" alt="Observatory card mid-sequence: imaging NGC 281 at 122 frames, the camera cooling, the mount tracking, guiding active at 0.41 arcseconds RMS, and the last image's HFR, stars and mean ADU" width="380">
 <img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/observatory-warning.png" alt="Observatory card with the Flat Panel chip red for a cover stuck part-way, and Open and Close Flat Cover both offered" width="380">
 </p>
 
@@ -202,7 +202,7 @@ warnings for dew, temperature, wind, humidity, cloud cover and seeing. Which
 readings appear depends on what N.I.N.A.'s weather source reports.
 
 <p>
-<img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/weather.png" alt="Weather card with conditions safe" width="380">
+<img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/weather.png" alt="Weather card with conditions safe: temperature, humidity, dew point and pressure, the wind rose, and the sky conditions" width="380">
 <img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/weather-unsafe.png" alt="Weather card reporting unsafe conditions, with humidity and dew point outlined as warnings" width="380">
 </p>
 
@@ -212,8 +212,17 @@ readings appear depends on what N.I.N.A.'s weather source reports.
 curves, the final position, and whether the fit passed your R² threshold. It
 flags the focuser's temperature once it drifts far enough from the run's.
 
+**Focus position** is where the run sent the focuser, and how far that is from
+where it started. When N.I.N.A. rejects a run, or its fit lands outside the
+positions it measured, the box reads **Computed position** instead: the
+position the fit chose, which the focuser never moved to. **Focuser now** is
+where the focuser is at the moment. After a run that worked, it shows how far
+the focuser has moved since, such as for a filter offset or temperature
+compensation. After one N.I.N.A. discarded, it shows whether the focuser went
+back to where the run started.
+
 <p>
-<img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/autofocus.png" alt="Autofocus card after a run" width="380">
+<img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/autofocus.png" alt="Autofocus card after a run that worked: focus position 2340, 12 steps from where it started, and the focuser 13 steps past it since" width="380">
 <img src="https://raw.githubusercontent.com/dgivens/homeassistant-nina-astrophotography/main/docs/images/cards/autofocus-rejected.png" alt="Autofocus card warning that the last run was rejected for a fit below the profile's R² threshold" width="380">
 </p>
 
