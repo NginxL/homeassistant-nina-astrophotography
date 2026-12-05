@@ -19,6 +19,12 @@ All notable changes to the N.I.N.A. Astrophotography Home Assistant integration 
 
 ### Fixed
 
+- **The autofocus card takes whether a run measured HFR from the
+  integration** rather than keeping its own list of methods, so the two cannot
+  disagree (#334). `sensor.<instance>_focuser_last_autofocus` carries an
+  `is_hfr` attribute, true for a `STARHFR` run; a method value the
+  integration does not recognise is charted as a score sought at its maximum,
+  never as HFR in pixels beside HFR readings left `unknown`.
 - **The sky map paints only when what it shows changes** (#338): when the
   mount reports, the card is unfolded or its options change, rather than at the
   display's frame rate for as long as it is on a dashboard. The meridian's
