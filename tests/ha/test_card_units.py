@@ -572,6 +572,7 @@ def test_an_autofocus_duration_rounds_before_splitting_minutes_and_seconds(
 ) -> None:
     assert _run([["duration", seconds]]) == [shown]
 
+
 @pytest.mark.parametrize(
     ("text", "shown"),
     [
