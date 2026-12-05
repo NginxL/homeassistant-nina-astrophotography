@@ -327,6 +327,51 @@ export function notGuiding(hass, { status, rms, guider, lights }, grace, now = D
   };
 }
 
+// Total guide RMS against the imaging scale, in pixels: stars stay round up to
+// half a pixel, and a whole one visibly bloats them.
+const RMS_PX = { warn: 0.5, danger: 1 };
+// Below 1″/px seeing hides guiding error, so the limits stop falling there:
+// split evenly between the axes, 0.5″ total RMS widens a 2.5″ FWHM star by
+// about 5%, and 1″ by about 20%.
+const RMS_FLOOR = { warn: 0.5, danger: 1 };
+// With no scale to judge by, a typical rig's 2″/px.
+const RMS_TYPICAL_SCALE = 2;
+
+/**
+ * The total RMS, in arcseconds, past which guiding warns and is in danger, from
+ * the imaging scale the total RMS row `id` carries as `image_scale`. `scale` is
+ * that, or `null` where it is unknown and a typical rig's limits stand in.
+ *
+ * `judged` is false where the row's `guider_pixel_scale` is unknown: the guider
+ * converts RMS from guide pixels by it, so without it the figures are not
+ * arcseconds, and neither a grade nor `scale` applies.
+ */
+export function rmsLimits(hass, id) {
+  const rmsAttributes = hass.states[id]?.attributes ?? {};
+  const judged = parseFloat(rmsAttributes.guider_pixel_scale) > 0;
+  const read = parseFloat(rmsAttributes.image_scale);
+  const scale = judged && read > 0 ? read : null;
+  const assumed = scale ?? RMS_TYPICAL_SCALE;
+  return {
+    warn: Math.max(RMS_PX.warn * assumed, RMS_FLOOR.warn),
+    danger: Math.max(RMS_PX.danger * assumed, RMS_FLOOR.danger),
+    scale,
+    judged,
+  };
+}
+
+/**
+ * `"danger"`, `"warn"` or `""` for an RMS against `rmsLimits`, and always `""`
+ * where they are not `judged`. An `axis` is judged against its share of the
+ * total, `1/√2` of it, which two equal axes reach together: one axis past it
+ * alone elongates stars.
+ */
+export function rmsGrade(rms, { warn, danger, judged }, axis = false) {
+  if (!judged) return "";
+  const share = axis ? Math.SQRT1_2 : 1;
+  return rms > danger * share ? "danger" : rms > warn * share ? "warn" : "";
+}
+
 /** The guider status as the Guiding heading names it: "Active", "Lost lock". */
 export function guiderStatus(status) {
   return { Guiding: "Active", LostLock: "Lost lock" }[status] ?? status;

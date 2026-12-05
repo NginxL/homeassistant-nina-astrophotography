@@ -4450,6 +4450,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 1.65012,
+     "image_scale": 1.551,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -7699,6 +7701,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 1.65012,
+     "image_scale": 1.551,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -9395,6 +9399,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 5.72958,
+     "image_scale": 1.001,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -11169,6 +11175,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 5.72958,
+     "image_scale": 1.001,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -12943,6 +12951,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 5.72958,
+     "image_scale": 1.001,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -16462,6 +16472,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 5.72958,
+     "image_scale": 1.001,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -18236,6 +18248,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 5.72958,
+     "image_scale": 1.001,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -19852,6 +19866,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 1.65012,
+     "image_scale": 1.551,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -21711,6 +21727,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 1.65012,
+     "image_scale": 1.551,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -23647,6 +23665,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 1.65012,
+     "image_scale": 1.551,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },
@@ -25234,6 +25254,8 @@
    "sensor.n_i_n_a_guider_rms_total": {
     "attributes": {
      "friendly_name": "N.I.N.A. Guider RMS total",
+     "guider_pixel_scale": 1.65012,
+     "image_scale": 1.551,
      "state_class": "measurement",
      "unit_of_measurement": "arcsec"
     },

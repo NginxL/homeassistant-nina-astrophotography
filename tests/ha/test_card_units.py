@@ -557,6 +557,69 @@ def test_the_guiding_heading_names_the_guider_status(status: str, shown: str) ->
     assert _run([["guiderStatus", status]]) == [shown]
 
 
+def _scaled(**scales: float | None) -> dict[str, object]:
+    """The captured total RMS row with only the named scales changed."""
+    row = CARD_STATES["site_configured"]["states"][GUIDER_RMS]
+    attributes = {**row["attributes"], **scales}
+    return {"states": {GUIDER_RMS: {**row, "attributes": attributes}}}
+
+
+@pytest.mark.parametrize(
+    ("scales", "limits"),
+    [
+        # Half a pixel warns, and a whole one is danger.
+        ({}, {"warn": 0.7755, "danger": 1.551, "scale": 1.551, "judged": True}),
+        (
+            {"image_scale": 3.5},
+            {"warn": 1.75, "danger": 3.5, "scale": 3.5, "judged": True},
+        ),
+        # Oversampled, seeing sets the floor.
+        (
+            {"image_scale": 0.5},
+            {"warn": 0.5, "danger": 1, "scale": 0.5, "judged": True},
+        ),
+        # No scale: a 2″/px rig's.
+        (
+            {"image_scale": None},
+            {"warn": 1, "danger": 2, "scale": None, "judged": True},
+        ),
+        # The guider's RMS is not in arcseconds.
+        (
+            {"guider_pixel_scale": None},
+            {"warn": 1, "danger": 2, "scale": None, "judged": False},
+        ),
+    ],
+    ids=["captured", "wide field", "oversampled", "no scale", "no guide scale"],
+)
+def test_guide_rms_limits_follow_the_imaging_scale(
+    scales: dict[str, float | None], limits: dict[str, float | bool | None]
+) -> None:
+    assert _run([["rmsLimits", _scaled(**scales), GUIDER_RMS]]) == [
+        pytest.approx(limits)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("rms", "axis", "judged", "grade"),
+    [
+        (1.0, False, True, ""),
+        (1.01, False, True, "warn"),
+        (2.01, False, True, "danger"),
+        # An axis is judged against its 1/√2 share of the total.
+        (0.7, True, True, ""),
+        (0.71, True, True, "warn"),
+        (1.42, True, True, "danger"),
+        (None, False, True, ""),
+        (2.01, False, False, ""),
+    ],
+)
+def test_guide_rms_grades_against_the_limits(
+    rms: float | None, axis: bool, judged: bool, grade: str
+) -> None:
+    limits = {"warn": 1, "danger": 2, "judged": judged}
+    assert _run([["rmsGrade", rms, limits, axis]]) == [grade]
+
+
 @pytest.mark.parametrize(
     ("text", "shown"),
     [
