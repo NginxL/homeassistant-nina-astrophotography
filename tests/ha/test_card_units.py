@@ -571,3 +571,15 @@ def test_an_autofocus_duration_rounds_before_splitting_minutes_and_seconds(
     seconds: float | None, shown: str
 ) -> None:
     assert _run([["duration", seconds]]) == [shown]
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("<b>Ha</b> & OIII", "&lt;b&gt;Ha&lt;/b&gt; &amp; OIII"),
+        ('Ha "7nm"', "Ha &quot;7nm&quot;"),
+        ("&lt;", "&amp;lt;"),
+        (12.5, "12.5"),
+    ],
+)
+def test_rig_text_is_escaped_for_markup(text: str | float, shown: str) -> None:
+    assert _run([["safe", text]]) == [shown]
