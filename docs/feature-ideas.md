@@ -68,7 +68,7 @@ model or session-fold work, and **L** adds a card plus new requests.
     compare against. The blueprint runs `mode: queued`, so each trigger is a
     separate run and nothing carries over between them by itself.
   - Some drivers report pier side as unknown; skip that check for them.
-  - An unsafe flip belongs to `weather_abort`.
+  - An unsafe flip is N.I.N.A.'s safety handling to deal with.
   - *Verify* on the simulator that a cancelled flip raises AFTER-FLIP; this is
     read from N.I.N.A.'s source, not seen on a rig.
 
@@ -95,22 +95,18 @@ model or session-fold work, and **L** adds a card plus new requests.
     that Home Assistant made.
   - Target Scheduler legitimately stops when nothing is left to image, so the
     wording must not claim a failure.
-  - Stay quiet while unsafe, which `weather_abort` owns.
+  - Stay quiet while unsafe: a safety hold ends a night on purpose.
 
 ### Check the rig is put to bed
 
 - **Problem:** the sequence ended, or dawn came, and the mount is still
   tracking toward the pier, or the cooler runs all day, the flat panel is lit
-  or the dome is open. Session shutdown parks the mount, closes the dome only
-  over a parked mount and alerts if the roof doesn't close. But it runs only at
-  its scheduled time and never checks the cooler or the flat panel.
+  or the dome is open. Nothing checks the end state.
 - **Proposal:** a blueprint that checks the end state N minutes after the
   sequencer stops, or at dawn at the site, with a toggle for each check. It
   notifies by default. Tracking still on is the alarm, because that is the
   pier-collision risk; not parked is a warning, since some hosted rigs end at
-  home rather than park. An alternative is to extend `session_shutdown.yaml`
-  with a sequencer-stopped trigger and the extra checks, as new inputs with
-  defaults, rather than duplicating its park-then-close.
+  home rather than park.
 - **Data (already fetched):** `mount_at_park`, the tracking select, the
   `camera_cooler` switch, the flat panel light, `dome_shutter_status` and
   `sequencer_running`.
@@ -415,12 +411,12 @@ model or session-fold work, and **L** adds a card plus new requests.
 
 Each is a small entity or attribute, of low value on its own:
 
-- HFR in arcseconds, comparable between rigs: `derive.hfr_arcsec` and
-  `image_scale_arcsec_per_px` are written and tested but nothing uses them.
-  Feed them the frame's `FocalLength` and the camera's `PixelSize` and current
-  `BinX` (`CameraModel.pixel_size` and `bin_x`). Frames carry no binning, so a
-  frame shot just before a binning change is scaled with the new one; with the
-  camera disconnected there is no scale, and the reading is unknown.
+- HFR in arcseconds, comparable between rigs: `derive.hfr_arcsec` is written
+  and tested but nothing uses it. The guide RMS sensor's `image_scale`
+  attribute already carries the scale it needs, from the frame's `FocalLength`
+  and the camera's `PixelSize` and current `BinX`. Frames carry no binning, so
+  a frame shot just before a binning change is scaled with the new one; with
+  the camera disconnected there is no scale, and the reading is unknown.
 - The mount's `Slewing`, which isn't in `MountModel`; it would allow a
   stuck-slewing check.
 - The camera's `LastDownloadTime`, not mapped; a rising download time points to

@@ -59,14 +59,21 @@ before a refactor and after, and output that has not moved says the change was
 one.
 
 ```bash
-CARD=custom_components/nina_astrophotography/www/nina-sky-map-card.js
-git show <before>:$CARD > /tmp/before.js
-node tools/card-harness/ops.mjs /tmp/before.js tracking --card=nina-sky-map-card > /tmp/before.txt
-node tools/card-harness/ops.mjs $CARD tracking | diff /tmp/before.txt -
+WWW=custom_components/nina_astrophotography/www
+OLD=$(mktemp -d)
+git archive <before> $WWW | tar -x -C $OLD --strip-components=3
+node tools/card-harness/ops.mjs $OLD/nina-sky-map-card.js tracking > $OLD/ops.txt
+node tools/card-harness/ops.mjs $WWW/nina-sky-map-card.js tracking | diff $OLD/ops.txt -
 ```
 
-`--card` names the scenario file, which is the card's name and not the path —
-so a copy pulled out of git needs it. `--html` prints the rendered markup too.
+Extract the whole of `www/`, not the card alone: a card imports the shared
+modules beside it, so a lone copy dies with `ERR_MODULE_NOT_FOUND`, and the old
+card has to run against the modules of its own commit. Run the shipped
+`ops.mjs`, which finds the dump relative to its own path.
+
+The scenario file is named after the card, which `ops.mjs` takes from the
+file's name; `--card=<name>` names it for a copy saved under another. `--html`
+prints the rendered markup too.
 
 Two sources of noise are pinned, or a card would differ from itself: the sky
 map twinkles stars with `Math.random()` and pulses the meridian off `Date.now()`.
@@ -101,7 +108,7 @@ Write `scenarios/<card name>.mjs` exporting `scenarios`, keyed by name:
 {
   hass: (dump) => rig(dump, "site_configured").without("site_latitude").build(),
   config: { prefix: "n_i_n_a" },   // optional, straight to setConfig
-  draw: (card) => card._drawFrame(),  // optional, see below
+  attached: true,  // optional: the element is on a page, see below
   events: (dump) => [{ type: "nina_image_save", data: { … } }],  // optional
   after: (dump) => [rig(dump, "nina_unreachable").build()],  // optional
   reconfigure: [{ show_strip: false }],  // optional, later configs
@@ -160,9 +167,10 @@ the card loads. Each write is then logged as `stored <key>=<value>` or
 call throws.
 
 A card paints its canvas on an animation frame, which node never fires, so
-`ops.mjs` runs the ones the *first* render queued. `draw` replaces that for a
-card the queued frames do not cover, which today is only the sky map: it paints
-from a loop started in `connectedCallback`, and nothing here attaches the
-element. A hook also *suppresses* the queued frames, so a card that stops
-queueing one still draws under its hook and the diff says nothing — prefer no
-hook.
+`ops.mjs` runs the ones the *first* render queued, and `frame()` later ones.
+
+Nothing here appends the element to a page, so its `isConnected` is unset and
+a card that checks it starts no timer. `attached` sets it, for a card that
+paints only on an attached element: the sky map. Its flip warning queues the
+next pulse on a timer that does not fire before `ops.mjs` exits, so the pulse
+is logged as one paint and seen only in `render.html`.
